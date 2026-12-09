@@ -6,8 +6,7 @@ import NavigationItem from './NavigationItem';
 import { PageType } from '@/lib/page';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
-import { DevDashReference } from './DevDashReference';
-import { TobyReference } from './TobyReference';
+import { IWonderDesignsReference } from './IWonderDesignsReference';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 const user = {
@@ -49,10 +48,7 @@ export default function Navigation({ current }: { current: PageType }) {
                                             />
                                         ))}
                                         <TooltipProvider delayDuration={120}>
-                                            <div className="flex items-center gap-3">
-                                                <DevDashReference />
-                                                <TobyReference />
-                                            </div>
+                                            <IWonderDesignsReference />
                                         </TooltipProvider>
                                     </div>
                                 </div>
@@ -95,8 +91,7 @@ export default function Navigation({ current }: { current: PageType }) {
                                 />
                             ))}
                             <div className="px-3 py-2 flex flex-wrap items-center gap-3">
-                                <DevDashReference showLabel />
-                                <TobyReference showLabel />
+                                <IWonderDesignsReference showLabel />
                             </div>
                         </div>
                     </Disclosure.Panel>

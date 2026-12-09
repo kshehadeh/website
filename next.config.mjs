@@ -17,11 +17,6 @@ const nextConfig = {
                 protocol: 'https',
                 hostname: 's3-us-west-2.amazonaws.com',
             },
-            {
-                protocol: 'https',
-                hostname: 'devdash.iwonderdesigns.com',
-                pathname: '/img/**',
-            },
         ],
     },
     compiler: {

@@ -325,7 +325,8 @@ async function buildEducationList(
             degree: getPropertyText(edu.properties.Degree),
             major: getPropertyText(edu.properties.Major),
             start: start?.toFormat('MMMM yyyy'),
-            end: end?.toFormat('MMMM yyyy') ?? 'Present',
+            // A single graduation date has no end; don't render it as ongoing
+            end: end?.toFormat('MMMM yyyy') ?? null,
             awards: getPropertyMultiSelect(edu.properties.Awards),
             gpa: getProperyNumber(edu.properties.GPA),
         };

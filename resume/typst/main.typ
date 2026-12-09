@@ -33,6 +33,20 @@
   ]
 ]
 
+#let projects = data.at("projects", default: ())
+#if projects.len() > 0 [
+  = Independent Projects
+
+  #company-heading("iWonder Designs LLC")[
+    #list(..projects.map(p => [
+      #strong(p.name)#if p.url != none [ (#link(p.url, p.label))] --- #p.description
+      #if p.skills.len() > 0 [
+        \ #text(size: 0.85em, fill: gray.darken(30%), p.skills.join(" · "))
+      ]
+    ]))
+  ]
+]
+
 = Education
 
 #for school in data.education [

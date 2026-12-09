@@ -325,13 +325,57 @@ async function buildEducationList(
             degree: getPropertyText(edu.properties.Degree),
             major: getPropertyText(edu.properties.Major),
             start: start?.toFormat('MMMM yyyy'),
-            end: end?.toFormat('MMMM yyyy') ?? 'Present',
+            // A single graduation date has no end; don't render it as ongoing
+            end: end?.toFormat('MMMM yyyy') ?? null,
             awards: getPropertyMultiSelect(edu.properties.Awards),
             gpa: getProperyNumber(edu.properties.GPA),
         };
     });
 
     return educationList;
+}
+
+// Retrieves the URL from a property
+function getPropertyUrl(property: PageObjectResponse['properties'][number]) {
+    if (property?.type === 'url') {
+        return property.url;
+    }
+    return null;
+}
+
+// Builds the list of featured independent projects, in display order
+async function buildProjectsList(
+    data: Record<string, ChildDatabaseBlockObjectResponse>,
+    skills: PageObjectResponse[],
+) {
+    if (!data['Projects']) {
+        return [];
+    }
+
+    spinner.text = 'Reading project data';
+    const response = await notion.databases.query({
+        database_id: data['Projects'].id,
+        filter: { property: 'Featured', checkbox: { equals: true } },
+        sorts: [{ property: 'Order', direction: 'ascending' }],
+    });
+    const projects = response.results.filter(
+        o => o.object === 'page',
+    ) as PageObjectResponse[];
+
+    return projects.map(project => {
+        const website = getPropertyUrl(project.properties.Website);
+        const source = getPropertyUrl(project.properties.Source);
+        const url = website ?? source;
+        return {
+            name: getPropertyText(project.properties.Name),
+            description: getPropertyText(project.properties.Description),
+            skills: (getPropertyRelation(project.properties.Skills, skills) ?? [])
+                .map(skill => skill?.Name)
+                .filter(Boolean),
+            url,
+            label: url?.replace(/^https?:\/\//, '').replace(/\/$/, '') ?? null,
+        };
+    });
 }
 
 // Example usage
@@ -366,6 +410,7 @@ async function buildEducationList(
     const skills = await getSkillsList(databases);
     const experiences = await buildExperienceList(databases, skills);
     const education = await buildEducationList(databases);
+    const projects = await buildProjectsList(databases, skills);
     const about = await buildAboutInfo(databases);
 
     const data = {
@@ -379,6 +424,7 @@ async function buildEducationList(
         web: about.web,
         location: about.location,
         experiences,
+        projects,
         education,
     };
 

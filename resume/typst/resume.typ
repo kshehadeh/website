@@ -163,8 +163,10 @@
         size: COMPANY_DATE_SIZE,
         font: __get("heading-font"),
 
-        if start != none {
+        if start != none and end != none {
           [#start -- #end]
+        } else if start != none {
+          [#start]
         } else {
           [ ]
         }

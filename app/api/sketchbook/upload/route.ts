@@ -121,13 +121,6 @@ export async function POST(request: NextRequest) {
         );
     }
 
-    const gpResult = await uploadToGooglePhotos(
-        finalBuffer,
-        filename,
-        contentType,
-        derivedTitle,
-    );
-
     const manifest = await getSketchbookManifest({ fresh: true });
     const position = positionInput
         ? parseInt(positionInput, 10)
@@ -143,6 +136,13 @@ export async function POST(request: NextRequest) {
 
     insertPage(manifest, page);
     await saveSketchbookManifest(manifest);
+
+    const gpResult = await uploadToGooglePhotos(
+        finalBuffer,
+        filename,
+        contentType,
+        derivedTitle,
+    );
 
     const response: Record<string, unknown> = { success: true, url, page };
     if (!gpResult.ok) response.warning = gpResult.warning;

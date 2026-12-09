@@ -118,10 +118,14 @@ export function SketchbookUpload() {
 
     const disconnectGoogle = async () => {
         try {
-            await fetch('/api/auth/google/disconnect', {
+            const res = await fetch('/api/auth/google/disconnect', {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${secret}` },
             });
+            if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                throw new Error(data?.error ?? `HTTP ${res.status}`);
+            }
             setGoogleConnected(false);
             setGoogleMessage({
                 type: 'success',
@@ -152,13 +156,16 @@ export function SketchbookUpload() {
                     headers: { Authorization: `Bearer ${secret}` },
                     body: formData,
                 });
-                const data = await res.json();
-                if (!res.ok) {
+                const data = await res.json().catch(() => null);
+                if (!res.ok || data?.success !== true) {
+                    const error =
+                        res.status === 413
+                            ? 'Image exceeds the server upload limit. Try a smaller file.'
+                            : (data?.error ??
+                              `Upload failed (HTTP ${res.status})`);
                     setResults(prev =>
                         prev.map(r =>
-                            r.id === id
-                                ? { ...r, status: 'error', error: data.error }
-                                : r,
+                            r.id === id ? { ...r, status: 'error', error } : r,
                         ),
                     );
                 } else {

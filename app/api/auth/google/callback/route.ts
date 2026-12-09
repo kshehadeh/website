@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { completeOAuthConnection, verifyOAuthState } from '@/lib/google-photos';
+import {
+    completeOAuthConnection,
+    GOOGLE_PHOTOS_STORAGE_ERROR,
+    verifyOAuthState,
+} from '@/lib/google-photos';
 
 function getRedirectUri(request: NextRequest): string {
-    const proto = request.headers.get('x-forwarded-proto') || 'https';
+    const proto =
+        request.headers.get('x-forwarded-proto') ||
+        request.nextUrl.protocol.slice(0, -1);
     const host =
         request.headers.get('x-forwarded-host') ||
         request.headers.get('host') ||
@@ -37,17 +43,12 @@ export async function GET(request: NextRequest) {
         );
     }
 
-    const valid = await verifyOAuthState(state);
-    if (!valid) {
-        return NextResponse.redirect(
-            new URL(`${uploadUrl}?google_error=invalid_state`, request.url),
-        );
-    }
-
-    const redirectUri = getRedirectUri(request);
-
     try {
-        await completeOAuthConnection(code, redirectUri);
+        const valid = await verifyOAuthState(state).catch(() => {
+            throw new Error(GOOGLE_PHOTOS_STORAGE_ERROR);
+        });
+        if (!valid) throw new Error('Invalid or expired OAuth state');
+        await completeOAuthConnection(code, getRedirectUri(request));
         return NextResponse.redirect(
             new URL(`${uploadUrl}?google_connected=1`, request.url),
         );

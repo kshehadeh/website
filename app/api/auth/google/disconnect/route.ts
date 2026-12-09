@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { clearStoredTokens } from '@/lib/google-photos';
+import {
+    clearStoredTokens,
+    GOOGLE_PHOTOS_STORAGE_ERROR,
+} from '@/lib/google-photos';
 
 function checkAuth(request: NextRequest) {
     const secret = process.env.SKETCHBOOK_UPLOAD_SECRET;
@@ -13,6 +16,13 @@ export async function POST(request: NextRequest) {
     if (!checkAuth(request))
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    await clearStoredTokens();
-    return NextResponse.json({ success: true });
+    try {
+        await clearStoredTokens();
+        return NextResponse.json({ success: true });
+    } catch {
+        return NextResponse.json(
+            { error: GOOGLE_PHOTOS_STORAGE_ERROR },
+            { status: 503 },
+        );
+    }
 }

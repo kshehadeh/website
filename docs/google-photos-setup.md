@@ -6,13 +6,13 @@ Google Photos is not connected or the upload fails, the R2 upload still
 succeeds and a warning is returned.
 
 The Google connection is initiated from the sketchbook upload page via an
-interactive OAuth flow. The refresh token and album ID are stored in Vercel KV.
+interactive OAuth flow. The refresh token and album ID are stored in Redis.
 
 ## Prerequisites
 
 1. A Google account with Google Photos enabled.
 2. Access to the [Google Cloud Console](https://console.cloud.google.com/).
-3. A Vercel project with KV enabled (or a compatible KV store).
+3. An Upstash Redis database connected to the Vercel project.
 
 ## Step 1: Create a Google Cloud Project
 
@@ -37,15 +37,13 @@ interactive OAuth flow. The refresh token and album ID are stored in Vercel KV.
     - `https://karim.cloud/api/auth/google/callback` (production)
 7. Note the **Client ID** and **Client Secret**.
 
-## Step 4: Set up Vercel KV
+## Step 4: Set up Redis
 
-1. In your Vercel project dashboard, go to **Storage > Create > KV**.
-2. Name it (e.g. `sketchbook-kv`).
-3. Vercel automatically injects `KV_REST_API_URL` and `KV_REST_API_TOKEN` as
-   environment variables into your deployment.
-4. For local development, run `vercel env pull` to download env vars into
-   `.env.local`, or manually set `KV_REST_API_URL` and `KV_REST_API_TOKEN`
-   from the KV dashboard.
+1. Add an Upstash Redis database from the Vercel Marketplace and connect it to
+   the project, or use the REST credentials from an existing database.
+2. Connect it with the `STORAGE` environment variable prefix. Sketchbook uses
+   the REST URL and read/write token. A read-only token cannot save OAuth state
+   or connection credentials.
 
 ## Step 5: Set Environment Variables
 
@@ -54,13 +52,14 @@ Add these to your `.env.local` (and your Vercel project environment):
 ```
 GOOGLE_PHOTOS_CLIENT_ID=your_client_id
 GOOGLE_PHOTOS_CLIENT_SECRET=your_client_secret
-KV_REST_API_URL=your_kv_rest_api_url
-KV_REST_API_TOKEN=your_kv_rest_api_token
+STORAGE_KV_REST_API_URL=your_redis_rest_url
+STORAGE_KV_REST_API_TOKEN=your_redis_rest_token
 ```
 
-> `KV_REST_API_URL` and `KV_REST_API_TOKEN` are auto-configured by Vercel
-> when you link a KV store to your project. For local dev, use
-> `vercel env pull`.
+Redeploy after changing the production environment. For local development,
+set the variables in `.env.local` or use `vercel env pull` if they're available
+in the Development environment. If you switched to a new database, reconnect
+Google Photos to save the connection there.
 
 ## Step 6: Connect Google Photos
 
@@ -75,13 +74,13 @@ KV_REST_API_TOKEN=your_kv_rest_api_token
 ## How It Works
 
 - The OAuth flow stores a refresh token and the auto-created album ID in
-  Vercel KV (keys: `google_photos:tokens`).
+  Redis (key: `google_photos:tokens`).
 - When uploading or modifying a sketchbook image, the server reads the stored
-  tokens from KV, refreshes the access token, and uploads the image to the
+  tokens from Redis, refreshes the access token, and uploads the image to the
   album.
 - If Google Photos is not connected or the upload fails, the R2 upload still
   succeeds and a yellow warning is shown.
-- Click **Disconnect** on the upload page to remove the stored tokens from KV.
+- Click **Disconnect** on the upload page to remove the stored tokens from Redis.
 
 ## Verification
 

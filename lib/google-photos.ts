@@ -2,17 +2,16 @@
  * Google Photos integration helper.
  *
  * Uses the Google Photos Library API with an interactive OAuth flow.
- * The refresh token and album ID are stored in Vercel KV after the user
+ * The refresh token and album ID are stored in Redis after the user
  * connects their Google account from the sketchbook upload page.
  *
  * Required env vars:
  *   GOOGLE_PHOTOS_CLIENT_ID     - OAuth client ID
  *   GOOGLE_PHOTOS_CLIENT_SECRET - OAuth client secret
- *   KV_REST_API_URL             - Vercel KV (auto-configured by Vercel)
- *   KV_REST_API_TOKEN           - Vercel KV (auto-configured by Vercel)
+ *   STORAGE_KV_REST_API_URL and STORAGE_KV_REST_API_TOKEN
  */
 
-import { kv } from '@vercel/kv';
+import { createClient } from '@vercel/kv';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const UPLOAD_URL = 'https://photoslibrary.googleapis.com/v1/uploads';
@@ -21,14 +20,14 @@ const BATCH_CREATE_URL =
 const ALBUMS_URL = 'https://photoslibrary.googleapis.com/v1/albums';
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
-export const GOOGLE_PHOTOS_SCOPES = [
-    'https://www.googleapis.com/auth/photoslibrary',
-    'https://www.googleapis.com/auth/photoslibrary.appendonly',
-    'https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata',
-];
+const GOOGLE_PHOTOS_SCOPE =
+    'https://www.googleapis.com/auth/photoslibrary.appendonly';
 
 const KV_TOKENS_KEY = 'google_photos:tokens';
 const KV_STATE_KEY = 'google_photos:oauth_state';
+
+export const GOOGLE_PHOTOS_STORAGE_ERROR =
+    'Google Photos storage is unavailable. Check STORAGE_KV_REST_API_URL and STORAGE_KV_REST_API_TOKEN.';
 
 type StoredTokens = {
     refreshToken: string;
@@ -50,19 +49,34 @@ function getCredentials(): OAuthCredentials | null {
 }
 
 // ---------------------------------------------------------------------------
-// Token storage (Vercel KV)
+// Token storage
 // ---------------------------------------------------------------------------
 
+function getStore() {
+    const url = process.env.STORAGE_KV_REST_API_URL;
+    const token = process.env.STORAGE_KV_REST_API_TOKEN;
+    if (!url || !token) {
+        throw new Error(GOOGLE_PHOTOS_STORAGE_ERROR);
+    }
+
+    return createClient({
+        url,
+        token,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5_000),
+    });
+}
+
 export async function getStoredTokens(): Promise<StoredTokens | null> {
-    return (await kv.get<StoredTokens>(KV_TOKENS_KEY)) ?? null;
+    return (await getStore().get<StoredTokens>(KV_TOKENS_KEY)) ?? null;
 }
 
 async function storeTokens(tokens: StoredTokens): Promise<void> {
-    await kv.set(KV_TOKENS_KEY, tokens);
+    await getStore().set(KV_TOKENS_KEY, tokens);
 }
 
 export async function clearStoredTokens(): Promise<void> {
-    await kv.del(KV_TOKENS_KEY);
+    await getStore().del(KV_TOKENS_KEY);
 }
 
 // ---------------------------------------------------------------------------
@@ -77,7 +91,7 @@ export function buildAuthUrl(redirectUri: string, state: string): string {
         client_id: clientId,
         redirect_uri: redirectUri,
         response_type: 'code',
-        scope: GOOGLE_PHOTOS_SCOPES.join(' '),
+        scope: GOOGLE_PHOTOS_SCOPE,
         access_type: 'offline',
         prompt: 'consent',
         state,
@@ -87,16 +101,11 @@ export function buildAuthUrl(redirectUri: string, state: string): string {
 }
 
 export async function saveOAuthState(state: string): Promise<void> {
-    await kv.set(KV_STATE_KEY, state, { ex: 300 });
+    await getStore().set(`${KV_STATE_KEY}:${state}`, 'pending', { ex: 300 });
 }
 
 export async function verifyOAuthState(state: string): Promise<boolean> {
-    const stored = await kv.get<string>(KV_STATE_KEY);
-    if (stored && stored === state) {
-        await kv.del(KV_STATE_KEY);
-        return true;
-    }
-    return false;
+    return (await getStore().getdel(`${KV_STATE_KEY}:${state}`)) === 'pending';
 }
 
 type TokenResponse = {
@@ -165,7 +174,7 @@ export async function createAlbum(
 
 /**
  * Complete the OAuth connection: exchange code, create Sketchbook album,
- * and store tokens in KV.
+ * and store tokens in Redis.
  */
 export async function completeOAuthConnection(
     code: string,
@@ -181,6 +190,8 @@ export async function completeOAuthConnection(
     await storeTokens({
         refreshToken: tokens.refresh_token,
         albumId: album.id,
+    }).catch(() => {
+        throw new Error(GOOGLE_PHOTOS_STORAGE_ERROR);
     });
 }
 
@@ -269,6 +280,19 @@ async function batchCreateMediaItem(
         const body = await res.text();
         throw new Error(`batchCreate failed (${res.status}): ${body}`);
     }
+
+    const result = (await res.json()) as {
+        newMediaItemResults?: {
+            mediaItem?: { id: string };
+            status?: { code?: number; message?: string };
+        }[];
+    };
+    const item = result.newMediaItemResults?.[0];
+    if (!item?.mediaItem?.id || item.status?.code) {
+        throw new Error(
+            item?.status?.message || 'Google did not create the photo',
+        );
+    }
 }
 
 /**
@@ -288,7 +312,12 @@ export async function uploadToGooglePhotos(
         };
     }
 
-    const stored = await getStoredTokens();
+    let stored: StoredTokens | null;
+    try {
+        stored = await getStoredTokens();
+    } catch {
+        return { ok: false, warning: GOOGLE_PHOTOS_STORAGE_ERROR };
+    }
     if (!stored) {
         return {
             ok: false,

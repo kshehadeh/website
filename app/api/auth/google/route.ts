@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { buildAuthUrl, saveOAuthState } from '@/lib/google-photos';
+import {
+    buildAuthUrl,
+    GOOGLE_PHOTOS_STORAGE_ERROR,
+    saveOAuthState,
+} from '@/lib/google-photos';
 
 function checkAuth(request: NextRequest) {
     const secret = process.env.SKETCHBOOK_UPLOAD_SECRET;
@@ -9,7 +13,9 @@ function checkAuth(request: NextRequest) {
 }
 
 function getRedirectUri(request: NextRequest): string {
-    const proto = request.headers.get('x-forwarded-proto') || 'https';
+    const proto =
+        request.headers.get('x-forwarded-proto') ||
+        request.nextUrl.protocol.slice(0, -1);
     const host =
         request.headers.get('x-forwarded-host') ||
         request.headers.get('host') ||
@@ -28,6 +34,12 @@ export async function POST(request: NextRequest) {
             { status: 500 },
         );
     }
+    if (!process.env.GOOGLE_PHOTOS_CLIENT_SECRET) {
+        return NextResponse.json(
+            { error: 'GOOGLE_PHOTOS_CLIENT_SECRET not configured' },
+            { status: 500 },
+        );
+    }
 
     const state = crypto.randomUUID();
     const redirectUri = getRedirectUri(request);
@@ -36,8 +48,8 @@ export async function POST(request: NextRequest) {
         await saveOAuthState(state);
     } catch {
         return NextResponse.json(
-            { error: 'Failed to save OAuth state' },
-            { status: 500 },
+            { error: GOOGLE_PHOTOS_STORAGE_ERROR },
+            { status: 503 },
         );
     }
 

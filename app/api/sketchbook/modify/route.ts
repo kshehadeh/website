@@ -95,17 +95,17 @@ export async function POST(request: NextRequest) {
     const manifest = await getSketchbookManifest({ fresh: true });
     const page = manifest.pages.find(p => p.filename === filename);
 
+    if (page) {
+        page.version = version;
+        await saveSketchbookManifest(manifest);
+    }
+
     const gpResult = await uploadToGooglePhotos(
         modified,
         filename,
         contentType,
         page?.title ?? filename,
     );
-
-    if (page) {
-        page.version = version;
-        await saveSketchbookManifest(manifest);
-    }
 
     const response: Record<string, unknown> = { success: true, url, version };
     if (!gpResult.ok) response.warning = gpResult.warning;
